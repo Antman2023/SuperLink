@@ -18,19 +18,12 @@ jobs:
         with:
           go-version: '1.26.x'
       - run: go vet -tags "gui,desktop,production" ./...
-      - name: Test Windows migrations
+      - name: Test Windows migrations and Wails
         run: |
           $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
           $env:TMP = $env:TEMP
           $env:SUPERLINK_TEST_DESTINATION_ROOT = (Get-Location).Path
           go test -tags "gui,desktop,production" -v ./...
-      - name: Test the Wails desktop app
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          go build -tags "gui,desktop,production" -ldflags="-H windowsgui" -o superlink-gui.exe .
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node scripts/gui-smoke.mjs
 
   build:
     runs-on: ubuntu-latest

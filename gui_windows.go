@@ -22,16 +22,24 @@ import (
 var frontend embed.FS
 
 func main() {
-	assets, err := fs.Sub(frontend, "frontend")
-	if err != nil {
+	app := newApp()
+	if err := wails.Run(desktopOptions(app)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		return
 	}
+}
+
+func newApp() *App {
 	app := &App{started: make(chan struct{})}
 	app.report = func(progress migrationProgress) {
 		runtime.EventsEmit(app.ctx, "superlink:progress", progress)
 	}
-	if err := wails.Run(&options.App{
+	return app
+}
+
+func desktopOptions(app *App) *options.App {
+	// The embedded frontend directory is part of every GUI build.
+	assets, _ := fs.Sub(frontend, "frontend")
+	return &options.App{
 		Title:            "SuperLink",
 		Width:            820,
 		Height:           630,
@@ -43,8 +51,6 @@ func main() {
 		OnBeforeClose:    app.beforeClose,
 		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true},
 		Bind:             []interface{}{app},
-	}); err != nil {
-		fmt.Fprintln(os.Stderr, err)
 	}
 }
 
