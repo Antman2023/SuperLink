@@ -19,7 +19,12 @@ jobs:
           go-version: '1.21.x'
           cache: false
       - run: go vet ./...
-      - run: go test -v ./...
+      - name: Test Windows migrations
+        run: |
+          $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
+          $env:TMP = $env:TEMP
+          $env:SUPERLINK_TEST_DESTINATION_ROOT = (Get-Location).Path
+          go test -v ./...
 
   build:
     runs-on: ubuntu-latest

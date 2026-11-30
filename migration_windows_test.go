@@ -43,6 +43,34 @@ func TestRelocateUsesJunction(t *testing.T) {
 	}
 }
 
+func TestRelocateAcrossVolumes(t *testing.T) {
+	destinationRoot := os.Getenv("SUPERLINK_TEST_DESTINATION_ROOT")
+	if destinationRoot == "" {
+		t.Skip("set SUPERLINK_TEST_DESTINATION_ROOT to a writable directory on another volume")
+	}
+	source := t.TempDir()
+	if strings.EqualFold(filepath.VolumeName(source), filepath.VolumeName(destinationRoot)) {
+		t.Fatal("cross-volume test requires two different drives")
+	}
+	tools, err := os.MkdirTemp(destinationRoot, "superlink-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tools) })
+	t.Cleanup(func() { os.Remove(source) })
+
+	putFile(t, filepath.Join(source, "data.txt"), "cross-volume data")
+	plan := makePlan(t, source, tools)
+	if err := plan.relocate(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyJunction(source, plan.destination); err != nil {
+		t.Fatal(err)
+	}
+	assertFile(t, filepath.Join(source, "data.txt"), "cross-volume data")
+	assertFile(t, filepath.Join(plan.destination, "data.txt"), "cross-volume data")
+}
+
 func TestRelocateDoesNotReplaceDestination(t *testing.T) {
 	source, tools := migrationDirs(t)
 	putFile(t, filepath.Join(source, "data.txt"), "source data")
