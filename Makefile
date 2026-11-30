@@ -1,6 +1,5 @@
-.PHONY: all
+GOARCH ?= arm64
 
-all: export GOARCH=arm64
-	 export GOOS=windows
-all: 
-	go build -trimpath -ldflags="-w -s" -o superlink.exe
+.PHONY: all
+all:
+	GOOS=windows GOARCH=$(GOARCH) CGO_ENABLED=0 go build -trimpath -ldflags="-w -s" -o superlink.exe .

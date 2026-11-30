@@ -1,12 +1,36 @@
-## Software purpose
-To address the issue of insufficient system space. Create a hard link using the built-in "mklink" command in the Windows operating system.
+# SuperLink
 
+SuperLink frees space on a Windows drive by relocating a data folder to another drive and creating a directory junction at the original path. Apps can continue using that path after the move.
 
 ## Usage
-After placing the executable file in a directory on a non-system drive, please grant administrator privileges before proceeding. Drag and drop the directory containing the data files that need to be moved onto the executable file. Please ensure that the files being moved are not being used by any other processes. It is recommended to use software like Unlocker to perform a check.
 
+1. Place the matching Windows executable on the drive that will store the data. The source must be on an NTFS volume, and the destination needs enough free space for the entire folder.
+2. Close all apps and background processes that use the folder. Use SuperLink for ordinary data folders with a backup of any important files.
+3. Drag one folder onto the executable, or run the following in a terminal.
 
-## Recommended software
-[WizTree](https://diskanalyzer.com/) - Finding suitable portable folders based on their size occupancy.
+   ```powershell
+   .\superlink.exe "C:\Data\Photos"
+   ```
 
-[IOBit Unlocker](https://www.iobit.com/en/iobit-unlocker.php) - Checking if the folder is occupied by a running process.
+4. Review the source and destination on screen and enter **Y**. The destination mirrors the original drive letter and path under the executable's folder. With the executable in **D:\Tools**, the example above moves to **D:\Tools\C\Data\Photos**.
+
+Use an account with write access to both directories and the source's parent. If Windows denies access, check the folder permissions and use an administrator terminal if necessary.
+
+## Migration and recovery
+
+SuperLink copies into a temporary directory, publishes the complete copy, and renames the source to a temporary backup before installing the junction. It refuses existing destinations, drive roots, hidden or system source folders, and reparse points in the source tree or along either path. Files are copied using Windows’ native file copy, and directory timestamps are preserved. Review permissions at the destination if the original folder used custom access rules. Keep the folder idle throughout the move.
+
+If junction installation fails, SuperLink attempts to restore the original path. Any published copy remains at the destination for inspection. If the program is interrupted during the swap, look for the **.superlink-backup-…\original** folder next to the source and check both copies before retrying. The printed backup path identifies the original directory. If the original path is free, rename or move that backup back to the original path. If backup cleanup fails after a successful move, the junction already points to the destination and the error reports the remaining backup path.
+
+## Build and test
+
+Use Go 1.21 or later. GNU Make builds **superlink.exe**. The default is Windows ARM64. Choose the architecture to match the target machine.
+
+```sh
+make GOARCH=amd64
+make GOARCH=arm64
+```
+
+Run **go test ./...** on Windows to exercise the migration and junctions. On other platforms, use Make to cross-compile the executable.
+
+[WizTree](https://diskanalyzer.com/) can help find large folders to relocate.
