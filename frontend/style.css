@@ -1,0 +1,219 @@
+:root {
+  color-scheme: light;
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  color: #15283b;
+  background: #eaf0f7;
+  font-synthesis: none;
+  --border: #d4dfeb;
+  --muted: #526579;
+  --blue: #1d56ad;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; min-width: 360px; min-height: 100vh; }
+
+button, input { font: inherit; }
+
+h1, h2, p, dl { margin: 0; }
+
+[hidden] { display: none !important; }
+
+.workspace {
+  width: min(100%, 980px);
+  margin: 0 auto;
+  padding: 30px 32px 32px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 26px;
+}
+
+.brand { display: flex; align-items: center; gap: 13px; }
+
+.brand-mark {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: linear-gradient(150deg, #2867c6, #15366b);
+  box-shadow: 0 4px 9px #12336025;
+}
+
+.brand-mark::before, .brand-mark::after {
+  content: "";
+  position: absolute;
+  width: 17px;
+  height: 11px;
+  border: 2px solid #f7fdff;
+  border-radius: 5px;
+  transform: rotate(-34deg);
+}
+
+.brand-mark::before { top: 12px; left: 17px; }
+.brand-mark::after { top: 21px; left: 8px; border-color: #a4e1f4; }
+
+.header h1 { font-size: 23px; line-height: 1.15; letter-spacing: -.025em; }
+.header p { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 4px; }
+
+.version {
+  color: var(--muted);
+  font: 12px/1.4 Consolas, monospace;
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #f3f7fc;
+}
+
+.layout { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); gap: 16px; }
+
+.panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  padding: 21px 20px 22px;
+  box-shadow: 0 3px 12px #2a42610d;
+}
+
+.panel h2, dialog h2 { font-size: 16px; line-height: 1.4; }
+.fields { background: #fff; }
+
+.field { margin-top: 19px; }
+.field-heading { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 7px; }
+.field label { font-size: 13px; font-weight: 650; }
+.hint { color: var(--muted); font-size: 12px; line-height: 1.45; }
+p.hint { margin-top: 7px; }
+
+.drop-target { --wails-drop-target: drop; }
+
+.picker { display: flex; gap: 7px; }
+.picker input {
+  width: 100%;
+  min-width: 0;
+  border-radius: 7px;
+  border: 1px solid #cad7e5;
+  padding: 9px 10px;
+  color: #172c42;
+  background: #f8fafc;
+  font: 12px/1.4 Consolas, "Microsoft YaHei UI", monospace;
+}
+
+.picker input::placeholder { color: #687b90; }
+.picker input:focus { border-color: var(--blue); }
+.picker input:disabled { color: #536a81; }
+
+.button {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 8px 13px;
+  min-height: 37px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid #3575d5; outline-offset: 2px; }
+.secondary { color: #244463; background: #f1f6fc; border-color: #d4dfeb; }
+.secondary:hover:not(:disabled) { background: #e2edfa; }
+.secondary:disabled { color: #677b8f; }
+.primary { color: #fff; background: var(--blue); min-width: 116px; padding-inline: 17px; }
+.primary:hover:not(:disabled) { background: #164588; }
+.primary:disabled { color: #51677e; background: #d8e3f0; }
+
+.preview {
+  background: linear-gradient(145deg, #16354c, #11263d);
+  border-color: #203f58;
+  color: #f0f6fc;
+}
+
+.preview-path {
+  margin-top: 17px;
+  padding: 12px;
+  border: 1px solid #48647b;
+  border-radius: 9px;
+  background: #0d2134;
+}
+
+.preview-label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #a9c7df; }
+
+.path-mark {
+  width: 7px;
+  height: 7px;
+  border: 1px solid #7bd7c2;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+#preview {
+  display: block;
+  margin-top: 8px;
+  min-height: 33px;
+  color: #b8cfdf;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+#preview[data-ready] { color: #eaf7ff; font-family: Consolas, "Microsoft YaHei UI", monospace; }
+.preview p { margin-top: 15px; color: #bad0e1; font-size: 12px; line-height: 1.6; }
+
+.actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; }
+.actions p { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.info-mark { flex: none; width: 15px; height: 15px; text-align: center; border-radius: 50%; border: 1px solid #8fa8c4; color: #31577b; font: 700 11px/13px "Segoe UI", sans-serif; }
+
+.status {
+  margin-top: 16px;
+  background: #f7faff;
+  border: 1px solid #c8d8e8;
+  border-radius: 10px;
+  padding: 12px 15px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.status strong { display: block; }
+.status p { margin-top: 4px; color: #394d62; white-space: pre-wrap; overflow-wrap: anywhere; }
+.status[data-tone="error"] { background: #fff5f2; border-color: #e7bfb7; color: #852b22; }
+.status[data-tone="success"] { background: #effaf4; border-color: #a9d2bb; color: #176241; }
+.status progress { display: block; width: 100%; height: 7px; margin-top: 8px; accent-color: var(--blue); }
+
+.backup { margin-top: 7px; color: #405870; }
+.backup span, .backup code { display: block; }
+.backup code { margin-top: 2px; overflow-wrap: anywhere; }
+
+dialog {
+  width: min(100% - 38px, 480px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 22px;
+  background: #fff;
+  color: #15283b;
+  box-shadow: 0 16px 48px #0e23494b;
+}
+
+dialog::backdrop { background: #0c203080; }
+dialog p { margin-top: 7px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+dialog dl { margin-top: 14px; padding: 11px 13px; border-radius: 7px; background: #f0f5fa; }
+dialog dt { font-size: 12px; color: var(--muted); }
+dialog dd { margin: 4px 0 9px; overflow-wrap: anywhere; font: 13px/1.4 Consolas, "Microsoft YaHei UI", monospace; }
+dialog dd:last-child { margin-bottom: 0; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 16px; }
+
+@media (max-width: 600px) {
+  .workspace { padding: 21px; }
+  .layout { grid-template-columns: 1fr; gap: 11px; }
+  .header { margin-bottom: 17px; }
+  .panel { padding: 16px; }
+  .preview-path { margin-top: 10px; }
+  #preview { min-height: 0; }
+}
+
+@media (forced-colors: active) {
+  .brand-mark, .preview { border-color: CanvasText; }
+  .brand-mark::before, .brand-mark::after { border-color: CanvasText; }
+}

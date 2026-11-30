@@ -1,3 +1,5 @@
+//go:build !gui
+
 package main
 
 import (
@@ -7,8 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 )
-
-const version = "v0.1.1"
 
 func main() {
 	input := bufio.NewReader(os.Stdin)
@@ -49,10 +49,21 @@ func run(args []string, input *bufio.Reader) int {
 		return 0
 	}
 
-	if err := plan.relocate(os.Stdout); err != nil {
+	if err := plan.relocate(printProgress); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	fmt.Println("Migration complete. The original path now points to the destination.")
 	return 0
+}
+
+func printProgress(progress migrationProgress) {
+	switch progress.Stage {
+	case stageCopying:
+		fmt.Println("Copying directory...")
+	case stageSwitching:
+		fmt.Printf("Temporary source backup: %s\n", progress.Backup)
+	case stageCleaning:
+		fmt.Println("Cleaning up the source backup...")
+	}
 }

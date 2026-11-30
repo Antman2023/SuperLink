@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +15,20 @@ type migration struct {
 	sourceInfo  os.FileInfo
 }
 
-func planMigration(input, executableDir string) (migration, error) {
+type migrationStage string
+
+const (
+	stageCopying   migrationStage = "copying"
+	stageSwitching migrationStage = "switching"
+	stageCleaning  migrationStage = "cleaning"
+)
+
+type migrationProgress struct {
+	Stage  migrationStage `json:"stage"`
+	Backup string         `json:"backup,omitempty"`
+}
+
+func planMigration(input, destinationRoot string) (migration, error) {
 	if input == "" {
 		return migration{}, errors.New("source folder is required")
 	}
@@ -28,12 +40,12 @@ func planMigration(input, executableDir string) (migration, error) {
 	if !isDrivePath(source) || filepath.Dir(source) == source {
 		return migration{}, fmt.Errorf("choose a data folder on a local drive: %q", source)
 	}
-	executableDir, err = filepath.Abs(executableDir)
+	destinationRoot, err = filepath.Abs(destinationRoot)
 	if err != nil {
-		return migration{}, fmt.Errorf("resolve executable directory: %w", err)
+		return migration{}, fmt.Errorf("resolve destination root: %w", err)
 	}
-	if !isDrivePath(executableDir) {
-		return migration{}, fmt.Errorf("place SuperLink on a local drive: %q", executableDir)
+	if !isDrivePath(destinationRoot) {
+		return migration{}, fmt.Errorf("choose a destination folder on a local drive: %q", destinationRoot)
 	}
 	if err := checkAncestors(filepath.Dir(source), nil); err != nil {
 		return migration{}, fmt.Errorf("check source path: %w", err)
@@ -50,7 +62,7 @@ func planMigration(input, executableDir string) (migration, error) {
 		return migration{}, fmt.Errorf("could not identify source directory: %q", source)
 	}
 
-	destination := filepath.Join(executableDir, drive[:1], source[len(drive)+1:])
+	destination := filepath.Join(destinationRoot, drive[:1], source[len(drive)+1:])
 	if err := checkAncestors(filepath.Dir(destination), sourceInfo); err != nil {
 		return migration{}, fmt.Errorf("check destination path: %w", err)
 	}
@@ -124,7 +136,10 @@ func checkAncestors(path string, source os.FileInfo) error {
 	}
 }
 
-func (m migration) relocate(progress io.Writer) error {
+func (m migration) relocate(report func(migrationProgress)) error {
+	if report == nil {
+		report = func(migrationProgress) {}
+	}
 	if err := checkAncestors(filepath.Dir(m.source), nil); err != nil {
 		return fmt.Errorf("check source path: %w", err)
 	}
@@ -162,7 +177,7 @@ func (m migration) relocate(progress io.Writer) error {
 
 	stagedData := filepath.Join(staging, "data")
 	snapshot := make(sourceSnapshot)
-	fmt.Fprintln(progress, "Copying directory...")
+	report(migrationProgress{Stage: stageCopying})
 	if err := snapshot.copyDirectory(m.source, stagedData, "."); err != nil {
 		return fmt.Errorf("copy source: %w", err)
 	}
@@ -170,13 +185,14 @@ func (m migration) relocate(progress io.Writer) error {
 		return err
 	}
 
-	fmt.Fprintf(progress, "Temporary source backup: %s\n", backup)
+	report(migrationProgress{Stage: stageSwitching, Backup: backup})
 	if err := m.installJunction(backup, link, stagedData, snapshot); err != nil {
 		return fmt.Errorf("install directory junction: %w", err)
 	}
 	if err := verifyJunction(m.source, m.destination); err != nil {
 		return fmt.Errorf("verify installed junction (source backup remains at %q): %w", backup, err)
 	}
+	report(migrationProgress{Stage: stageCleaning, Backup: backup})
 	if err := os.RemoveAll(backup); err != nil {
 		return fmt.Errorf("migration completed, but backup cleanup failed at %q: %w", backup, err)
 	}

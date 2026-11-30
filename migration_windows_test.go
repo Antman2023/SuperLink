@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +19,7 @@ func TestRelocateUsesJunction(t *testing.T) {
 	}
 	plan := makePlan(t, source, tools)
 
-	if err := plan.relocate(io.Discard); err != nil {
+	if err := plan.relocate(nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Remove(source) })
@@ -62,7 +61,7 @@ func TestRelocateAcrossVolumes(t *testing.T) {
 
 	putFile(t, filepath.Join(source, "data.txt"), "cross-volume data")
 	plan := makePlan(t, source, tools)
-	if err := plan.relocate(io.Discard); err != nil {
+	if err := plan.relocate(nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := verifyJunction(source, plan.destination); err != nil {
@@ -76,12 +75,12 @@ func TestRelocateDoesNotReplaceDestination(t *testing.T) {
 	source, tools := migrationDirs(t)
 	putFile(t, filepath.Join(source, "data.txt"), "source data")
 	plan := makePlan(t, source, tools)
-	progress := progressWriter(func(message string) {
-		if strings.HasPrefix(message, "Temporary source backup:") {
+	progress := func(update migrationProgress) {
+		if update.Stage == stageSwitching {
 			// Another process can create the destination just before publication.
 			putFile(t, filepath.Join(plan.destination, "data.txt"), "existing data")
 		}
-	})
+	}
 
 	if err := plan.relocate(progress); err == nil {
 		t.Fatal("relocation succeeded with an existing destination")
@@ -104,7 +103,7 @@ func TestRelocateRejectsNestedJunction(t *testing.T) {
 	t.Cleanup(func() { os.Remove(link) })
 	plan := makePlan(t, source, tools)
 
-	if err := plan.relocate(io.Discard); err == nil || !strings.Contains(err.Error(), "reparse points") {
+	if err := plan.relocate(nil); err == nil || !strings.Contains(err.Error(), "reparse points") {
 		t.Fatalf("relocation returned %v", err)
 	}
 	assertFile(t, filepath.Join(link, "data.txt"), "outside data")
@@ -123,8 +122,8 @@ func TestRelocateRestoresSourceChangedAfterCopy(t *testing.T) {
 	}
 	plan := makePlan(t, source, tools)
 	edited := false
-	progress := progressWriter(func(message string) {
-		if strings.HasPrefix(message, "Temporary source backup:") {
+	progress := func(update migrationProgress) {
+		if update.Stage == stageSwitching {
 			// Keep the size and visible modification time identical. NTFS
 			// records the write in the file's change time.
 			time.Sleep(30 * time.Millisecond)
@@ -134,7 +133,7 @@ func TestRelocateRestoresSourceChangedAfterCopy(t *testing.T) {
 			}
 			edited = true
 		}
-	})
+	}
 
 	err := plan.relocate(progress)
 	if !edited || !errors.Is(err, errSourceChanged) {
@@ -157,7 +156,7 @@ func TestRelocateRejectsOpenWriter(t *testing.T) {
 	defer writer.Close()
 	plan := makePlan(t, source, tools)
 
-	err = plan.relocate(io.Discard)
+	err = plan.relocate(nil)
 	var pathErr *os.PathError
 	if !errors.As(err, &pathErr) || pathErr.Op != "open source for stable read" || pathErr.Path != path {
 		t.Fatalf("expected source writer to block copying, got %v", err)
@@ -167,13 +166,6 @@ func TestRelocateRejectsOpenWriter(t *testing.T) {
 	if _, err := os.Lstat(plan.destination); !os.IsNotExist(err) {
 		t.Fatalf("destination exists after failed copy: %v", err)
 	}
-}
-
-type progressWriter func(string)
-
-func (w progressWriter) Write(p []byte) (int, error) {
-	w(string(p))
-	return len(p), nil
 }
 
 func TestInstallJunctionRestoresSourceOnFailure(t *testing.T) {

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SuperLink</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main class="workspace">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>SuperLink</h1>
+          <p>Windows 目录迁移</p>
+        </div>
+      </div>
+      <span id="version" class="version" hidden></span>
+    </header>
+
+    <form id="setup" class="setup">
+      <div class="layout">
+        <section class="panel fields" aria-labelledby="settings-title">
+          <h2 id="settings-title">迁移设置</h2>
+
+          <div class="field drop-target">
+            <div class="field-heading">
+              <label for="source">源目录</label>
+              <span class="hint">可拖入一个文件夹</span>
+            </div>
+            <div class="picker">
+              <input id="source" type="text" placeholder="例如 C:\Data\Photos" autocomplete="off" spellcheck="false" required disabled>
+              <button class="button secondary" type="button" data-picker="source" aria-label="浏览源目录" disabled>浏览</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-heading">
+              <label for="destination">保存位置</label>
+            </div>
+            <div class="picker">
+              <input id="destination" type="text" placeholder="例如 D:\Data" autocomplete="off" spellcheck="false" required disabled>
+              <button class="button secondary" type="button" data-picker="destination" aria-label="浏览保存位置" disabled>浏览</button>
+            </div>
+            <p class="hint">请选择空间充足的磁盘或文件夹。</p>
+          </div>
+        </section>
+
+        <section class="panel preview" aria-labelledby="preview-title">
+          <h2 id="preview-title">迁移预览</h2>
+          <div class="preview-path">
+            <div class="preview-label"><span class="path-mark" aria-hidden="true"></span>最终目标路径</div>
+            <output id="preview" for="source destination">检查路径后显示</output>
+          </div>
+          <p>迁移完成后，应用可继续使用原路径访问移动后的文件。</p>
+        </section>
+      </div>
+
+      <div class="actions">
+        <p><span class="info-mark" aria-hidden="true">i</span>迁移前请关闭使用源目录的应用。</p>
+        <button id="primary" class="button primary" type="submit" disabled>检查路径</button>
+      </div>
+    </form>
+
+    <section id="status" class="status" role="status" aria-live="polite" hidden>
+      <strong id="status-title"></strong>
+      <progress id="progress" aria-label="迁移进度" hidden></progress>
+      <p id="status-detail" hidden></p>
+      <div id="backup" class="backup" hidden>
+        <span>临时备份路径</span>
+        <code id="backup-path"></code>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">确认迁移</h2>
+    <p>请确认源目录和最终目标。验证目录联接后，SuperLink 会清理源目录的临时备份。</p>
+    <dl>
+      <dt>源目录</dt>
+      <dd id="confirm-source"></dd>
+      <dt>最终目标路径</dt>
+      <dd id="confirm-destination"></dd>
+    </dl>
+    <form class="dialog-actions" method="dialog">
+      <button class="button secondary" value="cancel" autofocus>返回</button>
+      <button class="button primary" value="migrate">确认迁移</button>
+    </form>
+  </dialog>
+</body>
+</html>

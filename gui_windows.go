@@ -1,0 +1,165 @@
+//go:build gui
+
+package main
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+//go:embed frontend
+var frontend embed.FS
+
+func main() {
+	assets, err := fs.Sub(frontend, "frontend")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+	app := &App{started: make(chan struct{})}
+	app.report = func(progress migrationProgress) {
+		runtime.EventsEmit(app.ctx, "superlink:progress", progress)
+	}
+	if err := wails.Run(&options.App{
+		Title:            "SuperLink",
+		Width:            820,
+		Height:           630,
+		MinWidth:         620,
+		MinHeight:        510,
+		BackgroundColour: options.NewRGB(234, 240, 247),
+		AssetServer:      &assetserver.Options{Assets: assets},
+		OnStartup:        app.startup,
+		OnBeforeClose:    app.beforeClose,
+		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true},
+		Bind:             []interface{}{app},
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
+}
+
+type GUISettings struct {
+	Version         string `json:"version"`
+	Source          string `json:"source"`
+	DestinationRoot string `json:"destinationRoot"`
+}
+
+type GUIPlan struct {
+	ID          uint64 `json:"id"`
+	Source      string `json:"source"`
+	Destination string `json:"destination"`
+}
+
+type App struct {
+	ctx     context.Context
+	started chan struct{}
+	report  func(migrationProgress)
+
+	mu      sync.Mutex
+	plan    *migration
+	planID  uint64
+	running bool
+	closing bool
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	close(a.started)
+}
+
+func (a *App) beforeClose(_ context.Context) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.running {
+		return true
+	}
+	a.closing = true
+	return false
+}
+
+func (a *App) Settings() (GUISettings, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return GUISettings{}, fmt.Errorf("find executable: %w", err)
+	}
+	settings := GUISettings{Version: version, DestinationRoot: filepath.Dir(executable)}
+	if len(os.Args) == 2 && filepath.IsAbs(os.Args[1]) {
+		settings.Source = os.Args[1]
+	}
+	return settings, nil
+}
+
+func (a *App) ChooseFolder(kind, current string) (string, error) {
+	dialog := runtime.OpenDialogOptions{}
+	switch kind {
+	case "source":
+		dialog.Title = "选择源目录"
+	case "destination":
+		dialog.Title = "选择保存位置"
+		dialog.CanCreateDirectories = true
+	default:
+		return "", errors.New("未知的目录类型")
+	}
+
+	if isDrivePath(current) {
+		if info, err := os.Stat(current); err == nil && info.IsDir() {
+			dialog.DefaultDirectory = current
+		}
+	}
+	<-a.started
+	return runtime.OpenDirectoryDialog(a.ctx, dialog)
+}
+
+func (a *App) Preview(source, destinationRoot string) (GUIPlan, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.running || a.closing {
+		return GUIPlan{}, errors.New("当前无法检查迁移路径")
+	}
+	a.plan = nil
+	if !isDrivePath(source) || !isDrivePath(destinationRoot) {
+		return GUIPlan{}, errors.New("请选择带盘符的完整本地路径，例如 C:\\Data")
+	}
+	plan, err := planMigration(source, destinationRoot)
+	if err != nil {
+		return GUIPlan{}, err
+	}
+	a.planID++
+	a.plan = &plan
+	return GUIPlan{ID: a.planID, Source: plan.source, Destination: plan.destination}, nil
+}
+
+func (a *App) Migrate(id uint64) error {
+	a.mu.Lock()
+	if a.running || a.closing {
+		a.mu.Unlock()
+		return errors.New("当前无法开始迁移")
+	}
+	if a.plan == nil || a.planID != id {
+		a.mu.Unlock()
+		return errors.New("路径预览已失效，请重新检查")
+	}
+
+	plan := *a.plan
+	a.plan = nil
+	a.running = true
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.running = false
+		a.mu.Unlock()
+	}()
+
+	<-a.started
+	return plan.relocate(a.report)
+}

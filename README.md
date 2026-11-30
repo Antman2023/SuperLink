@@ -2,7 +2,16 @@
 
 SuperLink frees space on a Windows drive by relocating a data folder to another drive and creating a directory junction at the original path. Apps can continue using that path after the move.
 
-## Usage
+## Desktop app
+
+Download the package for your Windows architecture from a successful [Actions build](https://github.com/Antman2023/SuperLink/actions/workflows/go.yml) and open **superlink-gui.exe**. The Wails window uses the Microsoft Edge WebView2 Runtime.
+
+1. Browse for a source folder or drag it onto the source field.
+2. Choose a folder on the drive that will store the data. The executable's folder is the default.
+3. Check the paths and review the full generated destination. Close any apps using the source folder, then confirm the move.
+4. Keep SuperLink open while it copies, checks and links the folder. The app displays any errors and recovery paths.
+
+## Command line
 
 1. Place the matching Windows executable on the drive that will store the data. The source must be on an NTFS volume, and the destination needs enough free space for the entire folder.
 2. Close all apps and background processes that use the folder. Use SuperLink for ordinary data folders with a backup of any important files.
@@ -26,13 +35,13 @@ An open write handle can block copying. If the final check detects a source chan
 
 ## Build and test
 
-Use Go 1.21 or later. GNU Make builds **superlink.exe**. The default is Windows ARM64. Choose the architecture to match the target machine.
+Use Go 1.26 or later. GNU Make defaults to Windows ARM64. The **cli** target builds **superlink.exe**, and **gui** embeds the frontend in **superlink-gui.exe**.
 
 ```sh
-make GOARCH=amd64
-make GOARCH=arm64
+make cli gui GOARCH=amd64
+make cli gui GOARCH=arm64
 ```
 
-Run **go test ./...** on Windows to exercise the migration and junctions. On other platforms, use Make to cross-compile the executable.
+Run **go test -tags "gui,desktop,production" ./...** on Windows to exercise migration and desktop state handling. On other platforms, use Make to cross-compile both executables.
 
 [WizTree](https://diskanalyzer.com/) can help find large folders to relocate.
