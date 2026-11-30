@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -75,10 +76,14 @@ func TestRelocateDoesNotReplaceDestination(t *testing.T) {
 	source, tools := migrationDirs(t)
 	putFile(t, filepath.Join(source, "data.txt"), "source data")
 	plan := makePlan(t, source, tools)
-	// A destination may appear while SuperLink is waiting for confirmation.
-	putFile(t, filepath.Join(plan.destination, "data.txt"), "existing data")
+	progress := progressWriter(func(message string) {
+		if strings.HasPrefix(message, "Temporary source backup:") {
+			// Another process can create the destination just before publication.
+			putFile(t, filepath.Join(plan.destination, "data.txt"), "existing data")
+		}
+	})
 
-	if err := plan.relocate(io.Discard); err == nil {
+	if err := plan.relocate(progress); err == nil {
 		t.Fatal("relocation succeeded with an existing destination")
 	}
 	assertFile(t, filepath.Join(source, "data.txt"), "source data")
@@ -108,17 +113,89 @@ func TestRelocateRejectsNestedJunction(t *testing.T) {
 	}
 }
 
+func TestRelocateRestoresSourceChangedAfterCopy(t *testing.T) {
+	source, tools := migrationDirs(t)
+	path := filepath.Join(source, "data.txt")
+	putFile(t, path, "before")
+	stamp := time.Date(2023, time.September, 12, 10, 30, 0, 0, time.UTC)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	plan := makePlan(t, source, tools)
+	edited := false
+	progress := progressWriter(func(message string) {
+		if strings.HasPrefix(message, "Temporary source backup:") {
+			// Keep the size and visible modification time identical. NTFS
+			// records the write in the file's change time.
+			time.Sleep(30 * time.Millisecond)
+			putFile(t, path, "after!")
+			if err := os.Chtimes(path, stamp, stamp); err != nil {
+				t.Fatal(err)
+			}
+			edited = true
+		}
+	})
+
+	err := plan.relocate(progress)
+	if !edited || !errors.Is(err, errSourceChanged) {
+		t.Fatalf("expected rollback after the file was edited, got %v", err)
+	}
+	assertFile(t, path, "after!")
+	if _, err := os.Lstat(plan.destination); !os.IsNotExist(err) {
+		t.Fatalf("destination exists after source edit: %v", err)
+	}
+}
+
+func TestRelocateRejectsOpenWriter(t *testing.T) {
+	source, tools := migrationDirs(t)
+	path := filepath.Join(source, "data.txt")
+	putFile(t, path, "original data")
+	writer, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	plan := makePlan(t, source, tools)
+
+	err = plan.relocate(io.Discard)
+	var pathErr *os.PathError
+	if !errors.As(err, &pathErr) || pathErr.Op != "open source for stable read" || pathErr.Path != path {
+		t.Fatalf("expected source writer to block copying, got %v", err)
+	}
+	writer.Close()
+	assertFile(t, path, "original data")
+	if _, err := os.Lstat(plan.destination); !os.IsNotExist(err) {
+		t.Fatalf("destination exists after failed copy: %v", err)
+	}
+}
+
+type progressWriter func(string)
+
+func (w progressWriter) Write(p []byte) (int, error) {
+	w(string(p))
+	return len(p), nil
+}
+
 func TestInstallJunctionRestoresSourceOnFailure(t *testing.T) {
 	source, tools := migrationDirs(t)
 	putFile(t, filepath.Join(source, "data.txt"), "keep me")
 	plan := makePlan(t, source, tools)
 	backupDir := t.TempDir()
 	backup := filepath.Join(backupDir, "original")
+	staged := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(filepath.Dir(plan.destination), 0755); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := make(sourceSnapshot)
+	if err := snapshot.copyDirectory(source, staged, "."); err != nil {
+		t.Fatal(err)
+	}
 
-	if err := plan.installJunction(backup, filepath.Join(backupDir, "missing-junction")); err == nil {
+	if err := plan.installJunction(backup, filepath.Join(backupDir, "missing-junction"), staged, snapshot); err == nil {
 		t.Fatal("installation succeeded with a missing junction")
 	}
 	assertFile(t, filepath.Join(source, "data.txt"), "keep me")
+	assertFile(t, filepath.Join(plan.destination, "data.txt"), "keep me")
 	if _, err := os.Lstat(backup); !os.IsNotExist(err) {
 		t.Fatalf("backup was not restored: %v", err)
 	}

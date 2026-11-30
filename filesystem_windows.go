@@ -15,9 +15,10 @@ const (
 )
 
 var (
-	kernel32              = syscall.NewLazyDLL("kernel32.dll")
-	copyFileW             = kernel32.NewProc("CopyFileW")
-	getConsoleProcessList = kernel32.NewProc("GetConsoleProcessList")
+	kernel32                     = syscall.NewLazyDLL("kernel32.dll")
+	copyFileW                    = kernel32.NewProc("CopyFileW")
+	getConsoleProcessList        = kernel32.NewProc("GetConsoleProcessList")
+	getFileInformationByHandleEx = kernel32.NewProc("GetFileInformationByHandleEx")
 )
 
 func ownsConsole() bool {

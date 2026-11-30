@@ -18,9 +18,11 @@ Use an account with write access to both directories and the source's parent. If
 
 ## Migration and recovery
 
-SuperLink copies into a temporary directory, publishes the complete copy, and renames the source to a temporary backup before installing the junction. It refuses existing destinations, drive roots, hidden or system source folders, and reparse points in the source tree or along either path. Files are copied using Windows’ native file copy, and directory timestamps are preserved. Review permissions at the destination if the original folder used custom access rules. Keep the folder idle throughout the move.
+SuperLink copies into a temporary directory and renames the source to a temporary backup while it checks the original files. It publishes the copy and installs the junction after those checks pass. The original path is unavailable during this final step.
 
-If junction installation fails, SuperLink attempts to restore the original path. Any published copy remains at the destination for inspection. If the program is interrupted during the swap, look for the **.superlink-backup-…\original** folder next to the source and check both copies before retrying. The printed backup path identifies the original directory. If the original path is free, rename or move that backup back to the original path. If backup cleanup fails after a successful move, the junction already points to the destination and the error reports the remaining backup path.
+SuperLink refuses existing destinations, drive roots, hidden or system source folders, and reparse points in the source tree or along either path. Files are copied using Windows’ native file copy, and directory timestamps are preserved. Review permissions at the destination if the original folder used custom access rules.
+
+An open write handle can block copying. If the final check detects a source change, SuperLink aborts publication and attempts to restore the original path. It also attempts to restore that path if junction installation fails. Any copy already published remains at the destination for inspection. If the program is interrupted during the swap, look for the **.superlink-backup-…\original** folder next to the source and check both copies before retrying. The printed backup path identifies the original directory. If the original path is free, rename or move that backup back to the original path. If backup cleanup fails after a successful move, the junction already points to the destination and the error reports the remaining backup path.
 
 ## Build and test
 

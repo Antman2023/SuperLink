@@ -54,13 +54,20 @@ func planMigration(input, executableDir string) (migration, error) {
 	if err := checkAncestors(filepath.Dir(destination), sourceInfo); err != nil {
 		return migration{}, fmt.Errorf("check destination path: %w", err)
 	}
-	if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
-		if err != nil {
-			return migration{}, fmt.Errorf("check destination: %w", err)
-		}
-		return migration{}, fmt.Errorf("destination already exists: %q", destination)
+	if err := checkDestinationAvailable(destination); err != nil {
+		return migration{}, err
 	}
 	return migration{source: source, destination: destination, sourceInfo: sourceInfo}, nil
+}
+
+func checkDestinationAvailable(path string) error {
+	if _, err := os.Lstat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("check destination: %w", err)
+	}
+	return fmt.Errorf("destination already exists: %q", path)
 }
 
 func isDrivePath(path string) bool {
@@ -129,6 +136,9 @@ func (m migration) relocate(progress io.Writer) error {
 	if err := checkAncestors(destinationParent, m.sourceInfo); err != nil {
 		return fmt.Errorf("check destination path: %w", err)
 	}
+	if err := checkDestinationAvailable(m.destination); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(destinationParent, 0755); err != nil {
 		return fmt.Errorf("create destination parent: %w", err)
 	}
@@ -151,24 +161,18 @@ func (m migration) relocate(progress io.Writer) error {
 	}
 
 	stagedData := filepath.Join(staging, "data")
+	snapshot := make(sourceSnapshot)
 	fmt.Fprintln(progress, "Copying directory...")
-	if err := copyDirectory(m.source, stagedData); err != nil {
+	if err := snapshot.copyDirectory(m.source, stagedData, "."); err != nil {
 		return fmt.Errorf("copy source: %w", err)
 	}
-
 	if err := m.checkSource(m.source); err != nil {
 		return err
 	}
 
-	if err := moveWithoutReplacing(stagedData, m.destination); err != nil {
-		return fmt.Errorf("publish destination: %w", err)
-	}
-	if err := verifyJunction(link, m.destination); err != nil {
-		return fmt.Errorf("verify prepared junction (copy remains at %q): %w", m.destination, err)
-	}
 	fmt.Fprintf(progress, "Temporary source backup: %s\n", backup)
-	if err := m.installJunction(backup, link); err != nil {
-		return fmt.Errorf("install directory junction (copy remains at %q): %w", m.destination, err)
+	if err := m.installJunction(backup, link, stagedData, snapshot); err != nil {
+		return fmt.Errorf("install directory junction: %w", err)
 	}
 	if err := verifyJunction(m.source, m.destination); err != nil {
 		return fmt.Errorf("verify installed junction (source backup remains at %q): %w", backup, err)
@@ -177,46 +181,6 @@ func (m migration) relocate(progress io.Writer) error {
 		return fmt.Errorf("migration completed, but backup cleanup failed at %q: %w", backup, err)
 	}
 	return nil
-}
-
-func copyDirectory(source, destination string) error {
-	info, err := checkDirectory(source)
-	if err != nil {
-		return err
-	}
-	if err := os.Mkdir(destination, 0755); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(source)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		from := filepath.Join(source, entry.Name())
-		if !isWin32Name(entry.Name()) {
-			return fmt.Errorf("unsupported path component: %q", from)
-		}
-		to := filepath.Join(destination, entry.Name())
-		entryInfo, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		switch {
-		case attributes(entryInfo)&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0:
-			return fmt.Errorf("reparse points are unsupported: %q", from)
-		case entryInfo.IsDir():
-			err = copyDirectory(from, to)
-		case entryInfo.Mode().IsRegular():
-			err = copyWindowsFile(from, to)
-		default:
-			return fmt.Errorf("unsupported file type: %q", from)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	data := info.Sys().(*syscall.Win32FileAttributeData)
-	return setDirectoryTimes(destination, data)
 }
 
 func (m migration) checkSource(path string) error {
@@ -230,22 +194,39 @@ func (m migration) checkSource(path string) error {
 	return nil
 }
 
-func (m migration) installJunction(backup, link string) error {
+func (m migration) installJunction(backup, link, stagedData string, snapshot sourceSnapshot) error {
 	if err := moveWithoutReplacing(m.source, backup); err != nil {
 		return fmt.Errorf("back up source: %w", err)
 	}
 
-	installErr := m.checkSource(backup)
-	if installErr == nil {
-		installErr = moveWithoutReplacing(link, m.source)
+	if err := m.publishJunction(backup, link, stagedData, snapshot); err != nil {
+		if restoreErr := moveWithoutReplacing(backup, m.source); restoreErr != nil {
+			return errors.Join(err, fmt.Errorf("restore source from %q: %w", backup, restoreErr))
+		}
+		return fmt.Errorf("original path restored: %w", err)
 	}
-	if installErr == nil {
-		return nil
+	return nil
+}
+
+func (m migration) publishJunction(backup, link, stagedData string, snapshot sourceSnapshot) error {
+	if err := m.checkSource(backup); err != nil {
+		return err
 	}
-	if restoreErr := moveWithoutReplacing(backup, m.source); restoreErr != nil {
-		return errors.Join(installErr, fmt.Errorf("restore source from %q: %w", backup, restoreErr))
+	// Check the original after detaching its old path so applications using that
+	// path cannot reopen its files between validation and the junction swap.
+	if err := snapshot.verify(backup); err != nil {
+		return fmt.Errorf("verify source copy: %w", err)
 	}
-	return fmt.Errorf("original path restored: %w", installErr)
+	if err := moveWithoutReplacing(stagedData, m.destination); err != nil {
+		return fmt.Errorf("publish destination: %w", err)
+	}
+	if err := verifyJunction(link, m.destination); err != nil {
+		return fmt.Errorf("verify prepared junction (copy remains at %q): %w", m.destination, err)
+	}
+	if err := moveWithoutReplacing(link, m.source); err != nil {
+		return fmt.Errorf("activate junction (copy remains at %q): %w", m.destination, err)
+	}
+	return nil
 }
 
 func verifyJunction(link, destination string) error {
