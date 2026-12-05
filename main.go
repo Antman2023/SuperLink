@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -49,7 +50,7 @@ func run(args []string, input *bufio.Reader) int {
 		return 0
 	}
 
-	if err := plan.relocate(printProgress); err != nil {
+	if err := plan.relocate(context.Background(), printProgress); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
@@ -60,7 +61,9 @@ func run(args []string, input *bufio.Reader) int {
 func printProgress(progress migrationProgress) {
 	switch progress.Stage {
 	case stageCopying:
-		fmt.Println("Copying directory...")
+		if progress.FilesCopied == 0 {
+			fmt.Println("Copying directory...")
+		}
 	case stageSwitching:
 		fmt.Printf("Temporary source backup: %s\n", progress.Backup)
 	case stageCleaning:

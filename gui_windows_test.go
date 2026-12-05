@@ -11,12 +11,12 @@ import (
 func TestGUIBlocksCloseAndSecondMigration(t *testing.T) {
 	source, destination := migrationDirs(t)
 	putFile(t, filepath.Join(source, "data.txt"), "test data")
-	copying, proceed, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	switching, proceed, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	app := &App{
 		started: make(chan struct{}),
 		report: func(update migrationProgress) {
-			if update.Stage == stageCopying {
-				close(copying)
+			if update.Stage == stageSwitching {
+				close(switching)
 				<-proceed
 			}
 		},
@@ -27,19 +27,26 @@ func TestGUIBlocksCloseAndSecondMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { done <- app.Migrate(plan.ID) }()
+	go func() {
+		_, err := app.Migrate(plan.ID)
+		done <- err
+	}()
 
 	select {
 	case err := <-done:
-		t.Fatalf("migration ended before copying: %v", err)
-	case <-copying:
+		t.Fatalf("migration ended before switching: %v", err)
+	case <-switching:
 	}
 
 	if !app.beforeClose(context.Background()) {
 		t.Error("the app allows closing during a migration")
 	}
-	if err := app.Migrate(plan.ID); err == nil {
+	if _, err := app.Migrate(plan.ID); err == nil {
 		t.Error("the app accepted a concurrent migration")
+	}
+
+	if app.CancelMigration(plan.ID) {
+		t.Error("the app accepted cancellation during the junction switch")
 	}
 
 	close(proceed)

@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 type migration struct {
@@ -24,8 +26,10 @@ const (
 )
 
 type migrationProgress struct {
-	Stage  migrationStage `json:"stage"`
-	Backup string         `json:"backup,omitempty"`
+	Stage       migrationStage `json:"stage"`
+	Backup      string         `json:"backup,omitempty"`
+	FilesCopied uint64         `json:"filesCopied"`
+	BytesCopied uint64         `json:"bytesCopied"`
 }
 
 func planMigration(input, destinationRoot string) (migration, error) {
@@ -136,7 +140,10 @@ func checkAncestors(path string, source os.FileInfo) error {
 	}
 }
 
-func (m migration) relocate(report func(migrationProgress)) error {
+func (m migration) relocate(ctx context.Context, report func(migrationProgress)) (result error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if report == nil {
 		report = func(migrationProgress) {}
 	}
@@ -161,7 +168,11 @@ func (m migration) relocate(report func(migrationProgress)) error {
 	if err != nil {
 		return fmt.Errorf("create staging directory: %w", err)
 	}
-	defer os.RemoveAll(staging)
+	defer func() {
+		if err := os.RemoveAll(staging); err != nil {
+			result = errors.Join(result, fmt.Errorf("remove temporary copy %q: %w", staging, err))
+		}
+	}()
 
 	backupDir, err := os.MkdirTemp(filepath.Dir(m.source), ".superlink-backup-")
 	if err != nil {
@@ -177,22 +188,46 @@ func (m migration) relocate(report func(migrationProgress)) error {
 
 	stagedData := filepath.Join(staging, "data")
 	snapshot := make(sourceSnapshot)
-	report(migrationProgress{Stage: stageCopying})
-	if err := snapshot.copyDirectory(m.source, stagedData, "."); err != nil {
+	progress := migrationProgress{Stage: stageCopying}
+	report(progress)
+	var nextUpdate time.Time
+	onCopied := func(size uint64) {
+		progress.FilesCopied++
+		progress.BytesCopied += size
+		now := time.Now()
+		if !now.Before(nextUpdate) {
+			report(progress)
+			nextUpdate = now.Add(200 * time.Millisecond)
+		}
+	}
+	if err := snapshot.copyDirectory(ctx, m.source, stagedData, ".", onCopied); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return context.Canceled
+		}
 		return fmt.Errorf("copy source: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := m.checkSource(m.source); err != nil {
 		return err
 	}
 
-	report(migrationProgress{Stage: stageSwitching, Backup: backup})
+	progress.Stage, progress.Backup = stageSwitching, backup
+	report(progress)
+	// The GUI disables cancellation synchronously when switching is reported.
+	// Honor any cancellation accepted before that transition.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := m.installJunction(backup, link, stagedData, snapshot); err != nil {
 		return fmt.Errorf("install directory junction: %w", err)
 	}
 	if err := verifyJunction(m.source, m.destination); err != nil {
 		return fmt.Errorf("verify installed junction (source backup remains at %q): %w", backup, err)
 	}
-	report(migrationProgress{Stage: stageCleaning, Backup: backup})
+	progress.Stage = stageCleaning
+	report(progress)
 	if err := os.RemoveAll(backup); err != nil {
 		return fmt.Errorf("migration completed, but backup cleanup failed at %q: %w", backup, err)
 	}

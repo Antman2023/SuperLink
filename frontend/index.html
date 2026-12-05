@@ -65,7 +65,10 @@
     </form>
 
     <section id="status" class="status" role="status" aria-live="polite" hidden>
-      <strong id="status-title"></strong>
+      <div class="status-header">
+        <strong id="status-title"></strong>
+        <button id="cancel-migration" class="button secondary" type="button" hidden>取消迁移</button>
+      </div>
       <progress id="progress" aria-label="迁移进度" hidden></progress>
       <p id="status-detail" hidden></p>
       <div id="backup" class="backup" hidden>

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,7 +24,7 @@ type sourceEntry struct {
 
 type sourceSnapshot map[string]sourceEntry
 
-func (snapshot sourceSnapshot) copyDirectory(source, destination, relative string) error {
+func (snapshot sourceSnapshot) copyDirectory(ctx context.Context, source, destination, relative string, onCopied func(uint64)) error {
 	info, err := checkDirectory(source)
 	if err != nil {
 		return err
@@ -38,6 +39,9 @@ func (snapshot sourceSnapshot) copyDirectory(source, destination, relative strin
 		return err
 	}
 	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		from := filepath.Join(source, entry.Name())
 		if !isWin32Name(entry.Name()) {
 			return fmt.Errorf("unsupported path component: %q", from)
@@ -52,15 +56,18 @@ func (snapshot sourceSnapshot) copyDirectory(source, destination, relative strin
 		case attributes(entryInfo)&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0:
 			return fmt.Errorf("reparse points are unsupported: %q", from)
 		case entryInfo.IsDir():
-			if err := snapshot.copyDirectory(from, to, child); err != nil {
+			if err := snapshot.copyDirectory(ctx, from, to, child, onCopied); err != nil {
 				return err
 			}
 		case entryInfo.Mode().IsRegular():
-			state, err := inspectSourceFile(from, to)
+			state, err := inspectSourceFile(ctx, from, to)
 			if err != nil {
 				return err
 			}
 			snapshot[child] = state
+			if onCopied != nil {
+				onCopied(state.size)
+			}
 		default:
 			return fmt.Errorf("unsupported file type: %q", from)
 		}
@@ -91,7 +98,7 @@ func (snapshot sourceSnapshot) verify(root string) error {
 			}
 			current = directoryEntry(info.Sys().(*syscall.Win32FileAttributeData))
 		} else {
-			current, err = inspectSourceFile(path, "")
+			current, err = inspectSourceFile(context.Background(), path, "")
 			if err != nil {
 				return err
 			}
@@ -118,7 +125,7 @@ func directoryEntry(data *syscall.Win32FileAttributeData) sourceEntry {
 // inspectSourceFile denies write and delete sharing while reading the file's
 // identity and timestamps. When destination is set, it also holds the handle
 // through the copy so the file cannot change between inspection and copying.
-func inspectSourceFile(path, destination string) (sourceEntry, error) {
+func inspectSourceFile(ctx context.Context, path, destination string) (sourceEntry, error) {
 	name, err := nativePath(path)
 	if err != nil {
 		return sourceEntry{}, err
@@ -151,7 +158,7 @@ func inspectSourceFile(path, destination string) (sourceEntry, error) {
 		fileID:     uint64(info.FileIndexHigh)<<32 | uint64(info.FileIndexLow),
 	}
 	if destination != "" {
-		if err := copyWindowsFile(path, destination); err != nil {
+		if err := copyWindowsFile(ctx, path, destination); err != nil {
 			return sourceEntry{}, err
 		}
 	}

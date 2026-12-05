@@ -83,8 +83,20 @@ func runDesktopSmoke(root string) error {
 	if err != nil {
 		return err
 	}
-	smoke := &DesktopSmoke{destination: destination, result: make(chan string, 1)}
-	appOptions := desktopOptions(newApp())
+	smoke := &DesktopSmoke{
+		source: source, destination: destination, result: make(chan string, 1), resumeCopy: make(chan struct{}, 1),
+	}
+	app := newApp()
+	report := app.report
+	waited := false
+	app.report = func(update migrationProgress) {
+		report(update)
+		if !waited && update.Stage == stageCopying && update.FilesCopied == 1 {
+			waited = true
+			<-smoke.resumeCopy
+		}
+	}
+	appOptions := desktopOptions(app)
 	appOptions.Windows = &windows.Options{WebviewUserDataPath: filepath.Join(root, "webview")}
 	appOptions.Bind = append(appOptions.Bind, smoke)
 	reported := make(chan string, 1)
@@ -109,15 +121,31 @@ func runDesktopSmoke(root string) error {
 }
 
 type DesktopSmoke struct {
+	source      string
 	destination string
 	result      chan string
+	resumeCopy  chan struct{}
 }
 
 func (s *DesktopSmoke) CheckCancellation() error {
+	if _, err := checkDirectory(s.source); err != nil {
+		return fmt.Errorf("expected to keep the original directory after cancellation: %w", err)
+	}
 	if _, err := os.Lstat(s.destination); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("expected the destination to be absent after cancellation, got %v", err)
 	}
+	temporary, err := filepath.Glob(filepath.Join(filepath.Dir(s.destination), ".superlink-copy-*"))
+	if err != nil {
+		return err
+	}
+	if len(temporary) > 0 {
+		return fmt.Errorf("temporary copies still exist: %v", temporary)
+	}
 	return nil
+}
+
+func (s *DesktopSmoke) ResumeCopy() {
+	s.resumeCopy <- struct{}{}
 }
 
 func (s *DesktopSmoke) Finish(message string) {

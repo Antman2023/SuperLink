@@ -9,7 +9,7 @@ Download the package for your Windows architecture from a successful [Actions bu
 1. Browse for a source folder or drag it onto the source field.
 2. Choose a folder on the drive that will store the data. The executable's folder is the default.
 3. Check the paths and review the full generated destination. Close any apps using the source folder, then confirm the move.
-4. Keep SuperLink open while it copies, checks and links the folder. The app displays any errors and recovery paths.
+4. Keep SuperLink open while it copies, checks and links the folder. The app shows the number and size of files copied and displays any errors and recovery paths. You can cancel during copying. SuperLink discards the temporary copy on cancellation, and the original path remains available.
 
 ## Command line
 

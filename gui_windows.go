@@ -66,6 +66,10 @@ type GUIPlan struct {
 	Destination string `json:"destination"`
 }
 
+type GUIResult struct {
+	Canceled bool `json:"canceled"`
+}
+
 type App struct {
 	ctx     context.Context
 	started chan struct{}
@@ -76,6 +80,7 @@ type App struct {
 	planID  uint64
 	running bool
 	closing bool
+	cancel  context.CancelFunc
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -145,27 +150,55 @@ func (a *App) Preview(source, destinationRoot string) (GUIPlan, error) {
 	return GUIPlan{ID: a.planID, Source: plan.source, Destination: plan.destination}, nil
 }
 
-func (a *App) Migrate(id uint64) error {
+func (a *App) Migrate(id uint64) (GUIResult, error) {
 	a.mu.Lock()
 	if a.running || a.closing {
 		a.mu.Unlock()
-		return errors.New("当前无法开始迁移")
+		return GUIResult{}, errors.New("当前无法开始迁移")
 	}
 	if a.plan == nil || a.planID != id {
 		a.mu.Unlock()
-		return errors.New("路径预览已失效，请重新检查")
+		return GUIResult{}, errors.New("路径预览已失效，请重新检查")
 	}
 
+	ctx, cancel := context.WithCancel(context.Background())
 	plan := *a.plan
+	a.cancel = cancel
 	a.plan = nil
 	a.running = true
 	a.mu.Unlock()
 	defer func() {
+		cancel()
 		a.mu.Lock()
 		a.running = false
+		a.cancel = nil
 		a.mu.Unlock()
 	}()
 
 	<-a.started
-	return plan.relocate(a.report)
+	err := plan.relocate(ctx, func(update migrationProgress) {
+		if update.Stage == stageSwitching {
+			a.mu.Lock()
+			a.cancel = nil
+			a.mu.Unlock()
+		}
+		if a.report != nil {
+			a.report(update)
+		}
+	})
+	if err == context.Canceled {
+		return GUIResult{Canceled: true}, nil
+	}
+	return GUIResult{}, err
+}
+
+func (a *App) CancelMigration(id uint64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cancel == nil || a.planID != id {
+		return false
+	}
+	a.cancel()
+	a.cancel = nil
+	return true
 }

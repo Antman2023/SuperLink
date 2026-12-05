@@ -176,7 +176,8 @@ p.hint { margin-top: 7px; }
   line-height: 1.45;
 }
 
-.status strong { display: block; }
+.status-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.status-header .button { min-height: 31px; padding-block: 5px; }
 .status p { margin-top: 4px; color: #394d62; white-space: pre-wrap; overflow-wrap: anywhere; }
 .status[data-tone="error"] { background: #fff5f2; border-color: #e7bfb7; color: #852b22; }
 .status[data-tone="success"] { background: #effaf4; border-color: #a9d2bb; color: #176241; }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -19,7 +20,7 @@ func TestRelocateUsesJunction(t *testing.T) {
 	}
 	plan := makePlan(t, source, tools)
 
-	if err := plan.relocate(nil); err != nil {
+	if err := plan.relocate(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Remove(source) })
@@ -61,7 +62,7 @@ func TestRelocateAcrossVolumes(t *testing.T) {
 
 	putFile(t, filepath.Join(source, "data.txt"), "cross-volume data")
 	plan := makePlan(t, source, tools)
-	if err := plan.relocate(nil); err != nil {
+	if err := plan.relocate(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := verifyJunction(source, plan.destination); err != nil {
@@ -82,7 +83,7 @@ func TestRelocateDoesNotReplaceDestination(t *testing.T) {
 		}
 	}
 
-	if err := plan.relocate(progress); err == nil {
+	if err := plan.relocate(context.Background(), progress); err == nil {
 		t.Fatal("relocation succeeded with an existing destination")
 	}
 	assertFile(t, filepath.Join(source, "data.txt"), "source data")
@@ -103,7 +104,7 @@ func TestRelocateRejectsNestedJunction(t *testing.T) {
 	t.Cleanup(func() { os.Remove(link) })
 	plan := makePlan(t, source, tools)
 
-	if err := plan.relocate(nil); err == nil || !strings.Contains(err.Error(), "reparse points") {
+	if err := plan.relocate(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "reparse points") {
 		t.Fatalf("relocation returned %v", err)
 	}
 	assertFile(t, filepath.Join(link, "data.txt"), "outside data")
@@ -135,7 +136,7 @@ func TestRelocateRestoresSourceChangedAfterCopy(t *testing.T) {
 		}
 	}
 
-	err := plan.relocate(progress)
+	err := plan.relocate(context.Background(), progress)
 	if !edited || !errors.Is(err, errSourceChanged) {
 		t.Fatalf("expected rollback after the file was edited, got %v", err)
 	}
@@ -156,7 +157,7 @@ func TestRelocateRejectsOpenWriter(t *testing.T) {
 	defer writer.Close()
 	plan := makePlan(t, source, tools)
 
-	err = plan.relocate(nil)
+	err = plan.relocate(context.Background(), nil)
 	var pathErr *os.PathError
 	if !errors.As(err, &pathErr) || pathErr.Op != "open source for stable read" || pathErr.Path != path {
 		t.Fatalf("expected source writer to block copying, got %v", err)
@@ -179,7 +180,7 @@ func TestInstallJunctionRestoresSourceOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshot := make(sourceSnapshot)
-	if err := snapshot.copyDirectory(source, staged, "."); err != nil {
+	if err := snapshot.copyDirectory(context.Background(), source, staged, ".", nil); err != nil {
 		t.Fatal(err)
 	}
 

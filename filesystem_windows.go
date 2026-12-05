@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"fmt"
 	"os"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
@@ -16,7 +18,7 @@ const (
 
 var (
 	kernel32                     = syscall.NewLazyDLL("kernel32.dll")
-	copyFileW                    = kernel32.NewProc("CopyFileW")
+	copyFileExW                  = kernel32.NewProc("CopyFileExW")
 	getConsoleProcessList        = kernel32.NewProc("GetConsoleProcessList")
 	getFileInformationByHandleEx = kernel32.NewProc("GetFileInformationByHandleEx")
 )
@@ -47,7 +49,10 @@ func moveWithoutReplacing(from, to string) error {
 	return nil
 }
 
-func copyWindowsFile(from, to string) error {
+func copyWindowsFile(ctx context.Context, from, to string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	source, err := nativePath(from)
 	if err != nil {
 		return err
@@ -56,8 +61,19 @@ func copyWindowsFile(from, to string) error {
 	if err != nil {
 		return err
 	}
-	copied, _, callErr := copyFileW.Call(uintptr(unsafe.Pointer(source)), uintptr(unsafe.Pointer(destination)), 1)
+	const (
+		copyFileFailIfExists = 1
+		errorRequestAborted  = syscall.Errno(1235)
+	)
+	var cancel int32
+	stop := context.AfterFunc(ctx, func() { atomic.StoreInt32(&cancel, 1) })
+	defer stop()
+	copied, _, callErr := copyFileExW.Call(uintptr(unsafe.Pointer(source)), uintptr(unsafe.Pointer(destination)),
+		0, 0, uintptr(unsafe.Pointer(&cancel)), copyFileFailIfExists)
 	if copied == 0 {
+		if callErr == errorRequestAborted && ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return &os.LinkError{Op: "copy", Old: from, New: to, Err: callErr}
 	}
 	return nil

@@ -8,6 +8,7 @@ const status = document.querySelector("#status");
 const statusTitle = document.querySelector("#status-title");
 const statusDetail = document.querySelector("#status-detail");
 const progressBar = document.querySelector("#progress");
+const cancelButton = document.querySelector("#cancel-migration");
 const backup = document.querySelector("#backup");
 const backupPath = document.querySelector("#backup-path");
 const confirm = document.querySelector("#confirm");
@@ -23,7 +24,7 @@ let operation = "initializing";
 let plan = null;
 let lastDestination = "";
 let complete = false;
-let temporaryBackup = "";
+let activeMigration = null;
 
 function render() {
   const locked = !ready || operation !== "";
@@ -45,6 +46,8 @@ function showStatus(tone, title, detail = "", path = "") {
   statusDetail.hidden = !detail;
   statusDetail.textContent = detail;
   progressBar.hidden = tone !== "progress";
+  cancelButton.hidden = tone !== "progress" || activeMigration?.stage !== "copying";
+  cancelButton.disabled = Boolean(activeMigration?.cancelling);
   backup.hidden = !path;
   backupPath.textContent = path;
 }
@@ -105,22 +108,59 @@ async function migrate(api) {
   const selected = plan;
   lastDestination = selected.destination;
   plan = null;
-  temporaryBackup = "";
+  activeMigration = { id: selected.id, stage: "", cancelling: false };
   operation = "migrating";
   showStatus("progress", "正在准备迁移", "迁移完成前，请保持 SuperLink 窗口打开。");
   render();
 
   try {
-    await api.Migrate(selected.id);
-    complete = true;
-    showStatus("success", "迁移完成", "现在可以通过原路径访问目标目录中的文件。");
+    const result = await api.Migrate(selected.id);
+    if (result.canceled) {
+      showStatus("info", "迁移已取消", "原目录可以继续使用。");
+    } else {
+      complete = true;
+      showStatus("success", "迁移完成", "现在可以通过原路径访问目标目录中的文件。");
+    }
   } catch (error) {
     showStatus("error", "迁移未能完成全部步骤", errorMessage(error));
   } finally {
+    activeMigration = null;
     operation = "";
     render();
     primary.focus();
   }
+}
+
+async function cancelMigration(api) {
+  const current = activeMigration;
+  if (current?.stage !== "copying" || current.cancelling) return;
+
+  current.cancelling = true;
+  cancelButton.disabled = true;
+  try {
+    const accepted = await api.CancelMigration(current.id);
+    if (activeMigration !== current || current.stage !== "copying") return;
+    if (accepted) {
+      showStatus("progress", "正在取消迁移", "正在清理临时副本。");
+    } else {
+      current.stage = "";
+      showStatus("progress", "正在完成迁移", "复制阶段已结束，请保持此窗口打开。");
+    }
+  } catch (error) {
+    if (activeMigration !== current || current.stage !== "copying") return;
+    current.cancelling = false;
+    showStatus("progress", "无法发送取消请求", errorMessage(error));
+  }
+}
+
+function formatCopiedBytes(bytes) {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+  let unit = 0;
+  while (bytes >= 1024 && unit < units.length - 1) {
+    bytes /= 1024;
+    unit++;
+  }
+  return bytes.toLocaleString("zh-CN", { maximumFractionDigits: 1 }) + " " + units[unit];
 }
 
 async function initialize() {
@@ -177,10 +217,15 @@ async function initialize() {
     else primary.focus();
   });
 
+  cancelButton.addEventListener("click", () => cancelMigration(api));
+
   runtime.EventsOn("superlink:progress", (update) => {
-    if (operation !== "migrating") return;
-    temporaryBackup = update.backup || temporaryBackup;
-    showStatus("progress", stageTitles[update.stage] || "正在迁移", "请保持此窗口打开。", temporaryBackup);
+    if (!activeMigration || (activeMigration.cancelling && update.stage === "copying")) return;
+    activeMigration.stage = update.stage;
+    const files = update.filesCopied.toLocaleString("zh-CN");
+    const size = formatCopiedBytes(update.bytesCopied);
+    showStatus("progress", stageTitles[update.stage] || "正在迁移",
+      "已复制 " + files + " 个文件（" + size + "）。请保持此窗口打开。", update.backup);
   });
 
   runtime.OnFileDrop((_x, _y, paths) => {
