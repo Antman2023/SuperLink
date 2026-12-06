@@ -1,0 +1,31 @@
+name: Upload v0.2.0 release assets
+
+on:
+  push:
+    branches: [codex/publish-v0.2.0]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and upload the Windows packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release_path="repos/$GITHUB_REPOSITORY/releases/470800650"
+          gh api "$release_path" | jq -e '.tag_name == "v0.2.0" and .draft and (.assets | length == 0)'
+          tag_object="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.2.0" --jq '.object.sha')"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object" --jq '.object.sha')" = 733a0883c1b6eef01bba2ef80f7f80b0279b3b1a
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47592913871" | jq -e '.head_sha == "733a0883c1b6eef01bba2ef80f7f80b0279b3b1a" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15963980644/zip" > superlink-v0.2.0-windows-x64.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15963382740/zip" > superlink-v0.2.0-windows-arm64.zip
+          cat > SHA256SUMS.txt <<'CHECKSUMS'
+          292e5aa502930b5db007a50c38d81d925dcad80015dba16d7231f0123d075c63  superlink-v0.2.0-windows-x64.zip
+          1f630c664ee61a3717eb6df596693269a29413bca273c843da268cd2255a70e6  superlink-v0.2.0-windows-arm64.zip
+          CHECKSUMS
+          sha256sum --check SHA256SUMS.txt
+          gh release upload v0.2.0 superlink-v0.2.0-windows-x64.zip superlink-v0.2.0-windows-arm64.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
