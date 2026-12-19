@@ -6,7 +6,12 @@ SuperLink frees space on a Windows drive by relocating a data folder to another 
 
 Download the package for your Windows architecture from the [latest release](https://github.com/Antman2023/SuperLink/releases/latest) and open **superlink-gui.exe**. The Wails window uses the Microsoft Edge WebView2 Runtime.
 
-![SuperLink showing the destination path, copy progress, and cancel button during a sample folder migration](docs/images/superlink.png)
+Use the settings button beside the version number to change **Appearance** (light or dark) and **Language** (简体中文 or English). Both follow Windows by default. Chinese display languages use Simplified Chinese, and other languages use English. SuperLink remembers your choices on this device. Select **System default** to follow Windows again.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/superlink-dark.png">
+  <img src="docs/images/superlink.png" alt="SuperLink showing the destination path, copy progress, and cancel button during a sample folder migration">
+</picture>
 
 1. Browse for a source folder or drag it onto the source field.
 2. Choose a folder on the drive that will store the data. The executable's folder is the default.

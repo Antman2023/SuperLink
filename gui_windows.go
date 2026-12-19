@@ -16,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.org/x/sys/windows"
 )
 
 //go:embed frontend
@@ -110,16 +111,30 @@ func (a *App) Settings() (GUISettings, error) {
 	return settings, nil
 }
 
-func (a *App) ChooseFolder(kind, current string) (string, error) {
+func (a *App) SystemLanguage() string {
+	languages, err := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
+	if err != nil || len(languages) == 0 {
+		return ""
+	}
+	return languages[0]
+}
+
+func (a *App) ChooseFolder(kind, current, language string) (string, error) {
 	dialog := runtime.OpenDialogOptions{}
 	switch kind {
 	case "source":
-		dialog.Title = "选择源目录"
+		dialog.Title = "Choose source folder"
+		if language == "zh" {
+			dialog.Title = "选择源目录"
+		}
 	case "destination":
-		dialog.Title = "选择保存位置"
+		dialog.Title = "Choose destination"
+		if language == "zh" {
+			dialog.Title = "选择保存位置"
+		}
 		dialog.CanCreateDirectories = true
 	default:
-		return "", errors.New("未知的目录类型")
+		return "", errors.New("Unknown folder type")
 	}
 
 	if isDrivePath(current) {
@@ -135,11 +150,11 @@ func (a *App) Preview(source, destinationRoot string) (GUIPlan, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.running || a.closing {
-		return GUIPlan{}, errors.New("当前无法检查迁移路径")
+		return GUIPlan{}, errors.New("Cannot check paths right now")
 	}
 	a.plan = nil
 	if !isDrivePath(source) || !isDrivePath(destinationRoot) {
-		return GUIPlan{}, errors.New("请选择带盘符的完整本地路径，例如 C:\\Data")
+		return GUIPlan{}, errors.New("Choose a full local path with a drive letter, e.g. C:\\Data")
 	}
 	plan, err := planMigration(source, destinationRoot)
 	if err != nil {
@@ -154,11 +169,11 @@ func (a *App) Migrate(id uint64) (GUIResult, error) {
 	a.mu.Lock()
 	if a.running || a.closing {
 		a.mu.Unlock()
-		return GUIResult{}, errors.New("当前无法开始迁移")
+		return GUIResult{}, errors.New("Cannot start a move right now")
 	}
 	if a.plan == nil || a.planID != id {
 		a.mu.Unlock()
-		return GUIResult{}, errors.New("路径预览已失效，请重新检查")
+		return GUIResult{}, errors.New("The preview expired. Check the paths again.")
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

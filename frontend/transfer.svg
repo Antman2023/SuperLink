@@ -7,8 +7,8 @@
       <stop stop-color="#b0e6d8"/><stop offset="1" stop-color="#62c6ae"/>
     </linearGradient>
   </defs>
-  <ellipse cx="52" cy="89" rx="39" ry="4" fill="#e6e6da"/>
-  <ellipse cx="194" cy="89" rx="40" ry="4" fill="#dce7df"/>
+  <ellipse cx="52" cy="89" rx="39" ry="4" fill="#364126" opacity=".09"/>
+  <ellipse cx="194" cy="89" rx="40" ry="4" fill="#124d32" opacity=".1"/>
   <g transform="rotate(-9 50 54)">
     <path fill="#ed9829" d="M12 75V30q0-6 6-6h19l9 9h33q6 0 6 6v36q0 6-6 6H18q-6 0-6-6"/>
     <rect x="24" y="26" width="53" height="45" rx="4" fill="#fff1ce" transform="rotate(-7 50 50)"/>

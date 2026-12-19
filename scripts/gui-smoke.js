@@ -17,10 +17,27 @@ async ({ source, destinationRoot, destination }) => {
     throw new Error(message);
   }
 
+  function setOption(id, value) {
+    const field = select(id);
+    field.value = value;
+    field.dispatchEvent(new Event("change"));
+  }
+
   let failure = "";
   try {
     await waitFor(() => !select("source").disabled, "The desktop UI failed to initialise");
     assert(select("source").value === source, "The launch argument did not populate the source");
+    assert(select("theme").value === "system" && select("language").value === "system", "Defaults must follow Windows");
+    select("preferences").click();
+    assert(select("settings").open, "Settings did not open");
+    setOption("theme", "dark");
+    assert(getComputedStyle(document.documentElement).colorScheme === "dark", "Dark mode failed");
+    setOption("theme", "light");
+    assert(getComputedStyle(document.documentElement).colorScheme === "light", "Light mode failed");
+    setOption("theme", "system");
+    setOption("language", "en");
+    assert(primary.textContent === "Check paths", "English controls failed");
+    select("settings").close();
     const targetField = select("destination");
     targetField.value = destinationRoot;
     targetField.dispatchEvent(new Event("input"));
@@ -30,6 +47,8 @@ async ({ source, destinationRoot, destination }) => {
       filesCopied = update.filesCopied;
     });
     primary.click();
+    await waitFor(() => primary.textContent === "Start move", "English preview failed");
+    setOption("language", "zh");
 
     await waitFor(() => primary.textContent === "开始迁移", "The migration preview did not complete");
     assert(select("preview").textContent === destination, "The generated destination is incorrect");
@@ -44,6 +63,9 @@ async ({ source, destinationRoot, destination }) => {
     confirmation.querySelector("[value=migrate]").click();
     await waitFor(() => filesCopied === 1 && !select("cancel-migration").hidden, "The copy progress did not update");
     assert(select("status-detail").textContent.includes("1 个文件"), "The copied file count was not shown");
+    setOption("language", "en");
+    assert(select("status-detail").textContent.includes("1 file ("), "English progress failed");
+    setOption("language", "zh");
     select("cancel-migration").click();
     await waitFor(() => select("status-title").textContent === "正在取消迁移", "The cancellation request was not accepted");
     await window.go.main.DesktopSmoke.ResumeCopy();

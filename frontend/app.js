@@ -1,3 +1,5 @@
+import { initPreferences, t, language, translateError } from "./preferences.js";
+
 const form = document.querySelector("#setup");
 const actions = document.querySelector(".actions");
 const source = document.querySelector("#source");
@@ -14,12 +16,7 @@ const backup = document.querySelector("#backup");
 const backupPath = document.querySelector("#backup-path");
 const confirm = document.querySelector("#confirm");
 
-const stageTitles = {
-  copying: "正在复制源目录",
-  switching: "正在复查源目录并创建目录联接",
-  cleaning: "正在清理临时备份",
-};
-
+let currentStatus;
 let ready = false;
 let operation = "initializing";
 let plan = null;
@@ -34,19 +31,19 @@ function render() {
     field.disabled = locked;
   }
   primary.disabled = locked || (!complete && (!source.value.trim() || !destination.value.trim()));
-  primary.textContent = complete ? "迁移其他目录" : plan ? "开始迁移" : "检查路径";
+  primary.textContent = t(complete ? "another" : plan ? "start" : "check");
 
   const output = plan?.destination || lastDestination;
-  preview.textContent = output || "检查路径后显示";
+  preview.textContent = output || t("empty");
   preview.toggleAttribute("data-ready", Boolean(output));
 }
 
 function showStatus(tone, title, detail = "", path = "") {
+  currentStatus = { title, detail };
+  translateStatus();
   status.hidden = !title;
   status.dataset.tone = tone;
-  statusTitle.textContent = title;
   statusDetail.hidden = !detail;
-  statusDetail.textContent = detail;
   progressBar.hidden = tone !== "progress";
   cancelButton.hidden = tone !== "progress" || activeMigration?.stage !== "copying";
   cancelButton.disabled = Boolean(activeMigration?.cancelling);
@@ -63,7 +60,7 @@ function resetPreview() {
 }
 
 function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error);
+  return { error: error instanceof Error ? error.message : String(error) };
 }
 
 async function chooseFolder(button, api) {
@@ -72,13 +69,13 @@ async function chooseFolder(button, api) {
   operation = "picking";
   render();
   try {
-    const path = await api.ChooseFolder(kind, field.value.trim());
+    const path = await api.ChooseFolder(kind, field.value.trim(), language());
     if (path) {
       field.value = path;
       resetPreview();
     }
   } catch (error) {
-    showStatus("error", "无法选择目录", errorMessage(error));
+    showStatus("error", "pickError", errorMessage(error));
   } finally {
     operation = "";
     render();
@@ -88,7 +85,7 @@ async function chooseFolder(button, api) {
 
 async function checkPaths(api) {
   operation = "checking";
-  showStatus("progress", "正在检查路径");
+  showStatus("progress", "checking");
   render();
   try {
     plan = await api.Preview(source.value.trim(), destination.value.trim());
@@ -96,7 +93,7 @@ async function checkPaths(api) {
     showStatus("", "");
   } catch (error) {
     lastDestination = "";
-    showStatus("error", "路径检查失败", errorMessage(error));
+    showStatus("error", "checkError", errorMessage(error));
   } finally {
     operation = "";
     render();
@@ -112,19 +109,19 @@ async function migrate(api) {
   plan = null;
   activeMigration = { id: selected.id, stage: "", cancelling: false };
   operation = "migrating";
-  showStatus("progress", "正在准备迁移", "迁移完成前，请保持 SuperLink 窗口打开。");
+  showStatus("progress", "preparing", "keepOpen");
   render();
 
   try {
     const result = await api.Migrate(selected.id);
     if (result.canceled) {
-      showStatus("info", "迁移已取消", "原目录可以继续使用。");
+      showStatus("info", "canceled", "unchanged");
     } else {
       complete = true;
-      showStatus("success", "迁移完成", "现在可以通过原路径访问目标目录中的文件。");
+      showStatus("success", "success", "linked");
     }
   } catch (error) {
-    showStatus("error", "迁移未能完成全部步骤", errorMessage(error));
+    showStatus("error", "failed", errorMessage(error));
   } finally {
     activeMigration = null;
     operation = "";
@@ -143,15 +140,15 @@ async function cancelMigration(api) {
     const accepted = await api.CancelMigration(current.id);
     if (activeMigration !== current || current.stage !== "copying") return;
     if (accepted) {
-      showStatus("progress", "正在取消迁移", "正在清理临时副本。");
+      showStatus("progress", "canceling", "discard");
     } else {
       current.stage = "";
-      showStatus("progress", "正在完成迁移", "复制阶段已结束，请保持此窗口打开。");
+      showStatus("progress", "finishing", "copied");
     }
   } catch (error) {
     if (activeMigration !== current || current.stage !== "copying") return;
     current.cancelling = false;
-    showStatus("progress", "无法发送取消请求", errorMessage(error));
+    showStatus("progress", "cancelError", errorMessage(error));
   }
 }
 
@@ -162,14 +159,35 @@ function formatCopiedBytes(bytes) {
     bytes /= 1024;
     unit++;
   }
-  return bytes.toLocaleString("zh-CN", { maximumFractionDigits: 1 }) + " " + units[unit];
+  return bytes.toLocaleString(language(), { maximumFractionDigits: 1 }) + " " + units[unit];
+}
+
+function translateStatus() {
+  if (!currentStatus) return;
+  const { title, detail } = currentStatus;
+  statusTitle.textContent = title ? t(title) : "";
+  if (typeof detail === "string") {
+    statusDetail.textContent = detail ? t(detail) : "";
+  } else if ("error" in detail) {
+    statusDetail.textContent = translateError(detail.error);
+  } else {
+    const count = detail.filesCopied.toLocaleString(language());
+    const size = formatCopiedBytes(detail.bytesCopied);
+    statusDetail.textContent = language() === "zh"
+      ? `已复制 ${count} 个文件（${size}）。请保持此窗口打开。`
+      : `Copied ${count} ${detail.filesCopied === 1 ? "file" : "files"} (${size}). Keep this window open.`;
+  }
 }
 
 async function initialize() {
+  initPreferences(() => {
+    render();
+    translateStatus();
+  });
   const api = window.go?.main?.App;
   const runtime = window.runtime;
   if (!api || !runtime) {
-    showStatus("error", "无法连接 SuperLink", "请在 SuperLink 桌面程序中打开此界面。");
+    showStatus("error", "connection", "desktop");
     return;
   }
 
@@ -182,7 +200,7 @@ async function initialize() {
     version.hidden = !settings.version;
     ready = true;
   } catch (error) {
-    showStatus("error", "无法启动 SuperLink", errorMessage(error));
+    showStatus("error", "startup", errorMessage(error));
     return;
   } finally {
     operation = "";
@@ -224,16 +242,14 @@ async function initialize() {
   runtime.EventsOn("superlink:progress", (update) => {
     if (!activeMigration || (activeMigration.cancelling && update.stage === "copying")) return;
     activeMigration.stage = update.stage;
-    const files = update.filesCopied.toLocaleString("zh-CN");
-    const size = formatCopiedBytes(update.bytesCopied);
-    showStatus("progress", stageTitles[update.stage] || "正在迁移",
-      "已复制 " + files + " 个文件（" + size + "）。请保持此窗口打开。", update.backup);
+    const stage = ["copying", "switching", "cleaning"].includes(update.stage) ? update.stage : "moving";
+    showStatus("progress", stage, update, update.backup);
   });
 
   runtime.OnFileDrop((_x, _y, paths) => {
-    if (operation || confirm.open) return;
+    if (operation || document.querySelector("dialog[open]")) return;
     if (paths.length !== 1) {
-      showStatus("error", "请选择一个源目录", "一次只能迁移一个文件夹。");
+      showStatus("error", "oneSource", "oneFolder");
       return;
     }
     source.value = paths[0];

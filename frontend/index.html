@@ -18,8 +18,14 @@
           </svg>
           <h1>SuperLink</h1>
           <span id="version" hidden></span>
+          <button id="preferences" type="button" data-aria-label="settings" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/>
+              <circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+            </svg>
+          </button>
         </div>
-        <p>跨盘迁移文件夹，保留原有访问路径。</p>
+        <p data-text="tagline"></p>
       </div>
       <img src="./transfer.svg" alt="">
     </header>
@@ -27,62 +33,81 @@
     <form id="setup">
       <div class="fields">
         <div class="field drop-target">
-          <label for="source">源目录</label>
-          <span class="hint">支持拖入文件夹</span>
+          <label for="source" data-text="source"></label>
+          <span class="hint" data-text="drop"></span>
           <div class="picker">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a1 1 0 0 1 1-1h6l3 3h7a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 10h18"/></svg>
-            <input id="source" placeholder="选择要迁移的文件夹" autocomplete="off" spellcheck="false" required disabled>
-            <button type="button" data-picker="source" aria-label="浏览源目录" disabled>浏览</button>
+            <input id="source" data-placeholder="sourceHint" autocomplete="off" spellcheck="false" required disabled>
+            <button type="button" data-picker="source" data-aria-label="browseSource" disabled data-text="browse"></button>
           </div>
         </div>
         <div class="field">
-          <label for="destination">保存位置</label>
-          <span class="hint">请选择空间充足的磁盘或文件夹</span>
+          <label for="destination" data-text="destination"></label>
+          <span class="hint" data-text="space"></span>
           <div class="picker">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="12" width="20" height="8" rx="2"/><path d="m2 14 3-9q.4-1 2-1h10q1.6 0 2 1l3 9M6 16h.1M10 16h.1"/></svg>
-            <input id="destination" placeholder="选择目标磁盘或文件夹" autocomplete="off" spellcheck="false" required disabled>
-            <button type="button" data-picker="destination" aria-label="浏览保存位置" disabled>浏览</button>
+            <input id="destination" data-placeholder="destinationHint" autocomplete="off" spellcheck="false" required disabled>
+            <button type="button" data-picker="destination" data-aria-label="browseDestination" disabled data-text="browse"></button>
           </div>
         </div>
         <div class="preview">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v10q0 2 2 2h13m-5-5 5 5-5 5"/></svg>
-          <label for="preview">最终路径</label>
-          <output id="preview" for="source destination">检查路径后显示</output>
+          <label for="preview" data-text="path"></label>
+          <output id="preview" for="source destination"></output>
         </div>
       </div>
 
       <div class="actions">
-        <p><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></svg>迁移前请关闭使用源目录的应用。</p>
-        <button id="primary" class="primary" type="submit" disabled>检查路径</button>
+        <p><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></svg><span data-text="warning"></span></p>
+        <button id="primary" class="primary" type="submit" disabled></button>
       </div>
     </form>
 
     <section id="status" class="status" role="status" aria-live="polite" hidden>
       <div class="status-header">
         <strong id="status-title"></strong>
-        <button id="cancel-migration" type="button" hidden>取消迁移</button>
+        <button id="cancel-migration" type="button" hidden data-text="cancel"></button>
       </div>
-      <progress id="progress" aria-label="迁移进度" hidden></progress>
+      <progress id="progress" data-aria-label="progress" hidden></progress>
       <p id="status-detail" hidden></p>
       <div id="backup" class="backup" hidden>
-        <span>临时备份路径</span>
+        <span data-text="backup"></span>
         <code id="backup-path"></code>
       </div>
     </section>
   </main>
 
+  <dialog id="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title" data-text="settings"></h2>
+    <form method="dialog">
+      <label for="theme" data-text="theme"></label>
+      <select id="theme">
+        <option value="system" data-text="system"></option>
+        <option value="light" data-text="light"></option>
+        <option value="dark" data-text="dark"></option>
+      </select>
+      <label for="language" data-text="language"></label>
+      <select id="language">
+        <option value="system" data-text="system"></option>
+        <option value="zh" lang="zh-CN">简体中文</option>
+        <option value="en" lang="en">English</option>
+      </select>
+      <button class="primary" data-text="done"></button>
+    </form>
+  </dialog>
+
   <dialog id="confirm" aria-labelledby="confirm-title">
-    <h2 id="confirm-title">确认迁移</h2>
-    <p>请确认源目录和最终目标。验证目录联接后，SuperLink 会清理源目录的临时备份。</p>
+    <h2 id="confirm-title" data-text="confirm"></h2>
+    <p data-text="review"></p>
     <dl>
-      <dt>源目录</dt>
+      <dt data-text="source"></dt>
       <dd id="confirm-source"></dd>
-      <dt>最终目标路径</dt>
+      <dt data-text="final"></dt>
       <dd id="confirm-destination"></dd>
     </dl>
     <form class="dialog-actions" method="dialog">
-      <button value="cancel" autofocus>返回</button>
-      <button class="primary" value="migrate">确认迁移</button>
+      <button value="cancel" autofocus data-text="back"></button>
+      <button class="primary" value="migrate" data-text="confirm"></button>
     </form>
   </dialog>
 </body>
