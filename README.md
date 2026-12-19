@@ -4,7 +4,7 @@ SuperLink frees space on a Windows drive by relocating a data folder to another 
 
 ## Desktop app
 
-Download the package for your Windows architecture from a successful [Actions build](https://github.com/Antman2023/SuperLink/actions/workflows/go.yml) and open **superlink-gui.exe**. The Wails window uses the Microsoft Edge WebView2 Runtime.
+Download the package for your Windows architecture from the [latest release](https://github.com/Antman2023/SuperLink/releases/latest) and open **superlink-gui.exe**. The Wails window uses the Microsoft Edge WebView2 Runtime.
 
 1. Browse for a source folder or drag it onto the source field.
 2. Choose a folder on the drive that will store the data. The executable's folder is the default.
@@ -45,3 +45,16 @@ make cli gui GOARCH=arm64
 Run **go test -tags "gui,desktop,production" ./...** on Windows to exercise migration and desktop state handling. On other platforms, use Make to cross-compile both executables.
 
 [WizTree](https://diskanalyzer.com/) can help find large folders to relocate.
+
+## Publish a release
+
+Tag the commit you want to ship with a new stable version in `vMAJOR.MINOR.PATCH` format. For example, from an up-to-date main branch, replace `v0.2.1` with the intended version and run
+
+```sh
+git tag -a v0.2.1 -m "SuperLink v0.2.1"
+git push origin refs/tags/v0.2.1
+```
+
+GitHub Actions runs Windows tests and vet, then publishes a GitHub Release with generated notes once both builds and all checks pass. Each x64 and ARM64 ZIP contains the CLI and GUI with the tag embedded as their version. Download both ZIPs and `SHA256SUMS.txt` into one directory and run `sha256sum -c SHA256SUMS.txt` to verify them.
+
+Branch and pull request builds use `dev` and never publish. For a local versioned build, use `make cli gui GOARCH=amd64 VERSION=v0.2.1`. If a run fails, check Actions and any existing draft before retrying. The workflow does not overwrite published releases.

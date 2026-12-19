@@ -3,6 +3,7 @@ name: Go
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
 
@@ -35,7 +36,18 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
-      - run: make cli gui GOARCH=${{ matrix.arch }}
+      - name: Build CLI and Wails desktop app
+        env:
+          GOARCH: ${{ matrix.arch }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::Expected a stable version tag like v1.2.3"
+              exit 1
+            fi
+            export VERSION="$GITHUB_REF_NAME"
+          fi
+          make cli gui
       - uses: actions/upload-artifact@v4
         with:
           name: superlink-windows-${{ matrix.arch }}
@@ -43,3 +55,36 @@ jobs:
             superlink.exe
             superlink-gui.exe
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: superlink-windows-*
+      - name: Package and verify Windows downloads
+        run: |
+          for arch in amd64 arm64; do
+            archive="superlink-${GITHUB_REF_NAME}-windows-${arch/amd64/x64}.zip"
+            dir="superlink-windows-$arch"
+            zip -j -MM "$archive" "$dir/superlink.exe" "$dir/superlink-gui.exe"
+            unzip -t "$archive"
+          done
+          sha256sum superlink-*.zip > SHA256SUMS.txt
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF" --jq .sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag no longer points to the tested commit"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" superlink-*.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "SuperLink $GITHUB_REF_NAME"
