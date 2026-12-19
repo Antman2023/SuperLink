@@ -36,6 +36,12 @@ func planMigration(input, destinationRoot string) (migration, error) {
 	if input == "" {
 		return migration{}, errors.New("source folder is required")
 	}
+	if err := checkRootLength("source path", input); err != nil {
+		return migration{}, err
+	}
+	if err := checkRootLength("destination path", destinationRoot); err != nil {
+		return migration{}, err
+	}
 	source, err := filepath.Abs(input)
 	if err != nil {
 		return migration{}, fmt.Errorf("resolve source: %w", err)
@@ -50,6 +56,9 @@ func planMigration(input, destinationRoot string) (migration, error) {
 	}
 	if !isDrivePath(destinationRoot) {
 		return migration{}, fmt.Errorf("choose a destination folder on a local drive: %q", destinationRoot)
+	}
+	if err := checkRootLength("source path", source); err != nil {
+		return migration{}, err
 	}
 	if err := checkAncestors(filepath.Dir(source), nil); err != nil {
 		return migration{}, fmt.Errorf("check source path: %w", err)
@@ -67,13 +76,20 @@ func planMigration(input, destinationRoot string) (migration, error) {
 	}
 
 	destination := filepath.Join(destinationRoot, drive[:1], source[len(drive)+1:])
+	if n := units(destination); n > maxJunctionUnits {
+		return migration{}, lengthError("junction target path", destination, n, maxJunctionUnits)
+	}
 	if err := checkAncestors(filepath.Dir(destination), sourceInfo); err != nil {
 		return migration{}, fmt.Errorf("check destination path: %w", err)
 	}
 	if err := checkDestinationAvailable(destination); err != nil {
 		return migration{}, err
 	}
-	return migration{source: source, destination: destination, sourceInfo: sourceInfo}, nil
+	plan := migration{source: source, destination: destination, sourceInfo: sourceInfo}
+	if err := plan.paths().scan(context.Background()); err != nil {
+		return migration{}, err
+	}
+	return plan, nil
 }
 
 func checkDestinationAvailable(path string) error {
@@ -154,6 +170,12 @@ func (m migration) relocate(ctx context.Context, report func(migrationProgress))
 		return err
 	}
 
+	// The tree may have changed while the user reviewed the preview.
+	paths := m.paths()
+	if err := paths.scan(ctx); err != nil {
+		return err
+	}
+
 	destinationParent := filepath.Dir(m.destination)
 	if err := checkAncestors(destinationParent, m.sourceInfo); err != nil {
 		return fmt.Errorf("check destination path: %w", err)
@@ -164,7 +186,7 @@ func (m migration) relocate(ctx context.Context, report func(migrationProgress))
 	if err := os.MkdirAll(destinationParent, 0755); err != nil {
 		return fmt.Errorf("create destination parent: %w", err)
 	}
-	staging, err := os.MkdirTemp(destinationParent, ".superlink-copy-")
+	staging, err := os.MkdirTemp(destinationParent, copyPrefix)
 	if err != nil {
 		return fmt.Errorf("create staging directory: %w", err)
 	}
@@ -174,7 +196,7 @@ func (m migration) relocate(ctx context.Context, report func(migrationProgress))
 		}
 	}()
 
-	backupDir, err := os.MkdirTemp(filepath.Dir(m.source), ".superlink-backup-")
+	backupDir, err := os.MkdirTemp(filepath.Dir(m.source), backupPrefix)
 	if err != nil {
 		return fmt.Errorf("reserve backup directory: %w", err)
 	}
@@ -200,7 +222,7 @@ func (m migration) relocate(ctx context.Context, report func(migrationProgress))
 			nextUpdate = now.Add(200 * time.Millisecond)
 		}
 	}
-	if err := snapshot.copyDirectory(ctx, m.source, stagedData, ".", onCopied); err != nil {
+	if err := snapshot.copyDirectory(ctx, m.source, stagedData, ".", paths, onCopied); err != nil {
 		if errors.Is(err, context.Canceled) {
 			return context.Canceled
 		}

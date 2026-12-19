@@ -71,6 +71,12 @@ export function t(key) {
 
 // Keep paths, recovery instructions and native diagnostics intact.
 const errors = {
+  "source path too long": "源路径过长",
+  "destination path too long": "目标路径过长",
+  "temporary copy path too long": "临时副本路径过长",
+  "backup path too long": "备份路径过长",
+  "junction target path too long": "目录联接目标路径过长",
+  "path component too long": "单个文件或文件夹名称过长",
   "Unknown folder type": "未知的目录类型",
   "Cannot check paths right now": "当前无法检查迁移路径",
   "Choose a full local path with a drive letter, e.g.": "请选择带盘符的完整本地路径，例如",
@@ -95,7 +101,11 @@ export function translateError(message) {
   if (currentLanguage !== "zh") return message;
   for (const [prefix, translation] of Object.entries(errors)) {
     if (message === prefix || message.startsWith(prefix + ":") || message.startsWith(prefix + " ")) {
-      return translation + message.slice(prefix.length);
+      const detail = message.slice(prefix.length);
+      if (prefix.endsWith("too long")) {
+        return translation + detail.replace(" UTF-16 units):", " 个 UTF-16 代码单元)：").replace("\nSource: ", "\n源路径：");
+      }
+      return translation + detail;
     }
   }
   return message;

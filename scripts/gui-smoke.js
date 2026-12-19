@@ -39,6 +39,16 @@ async ({ source, destinationRoot, destination }) => {
     assert(primary.textContent === "Check paths", "English controls failed");
     select("settings").close();
     const targetField = select("destination");
+    const longName = "资".repeat(254) + "📁";
+    targetField.value = destinationRoot + "\\" + longName + "\\child";
+    targetField.dispatchEvent(new Event("input"));
+    primary.click();
+    await waitFor(() => select("status").dataset.tone === "error", "Long path was not rejected");
+    const detail = select("status-detail");
+    assert(detail.textContent.includes("256 > 255") && detail.textContent.includes(longName), "Missing name or length");
+    setOption("language", "zh");
+    assert(detail.textContent.includes("名称过长") && detail.textContent.includes(longName), "Missing Chinese diagnostic");
+    setOption("language", "en");
     targetField.value = destinationRoot;
     targetField.dispatchEvent(new Event("input"));
     let filesCopied;

@@ -24,7 +24,7 @@ type sourceEntry struct {
 
 type sourceSnapshot map[string]sourceEntry
 
-func (snapshot sourceSnapshot) copyDirectory(ctx context.Context, source, destination, relative string, onCopied func(uint64)) error {
+func (snapshot sourceSnapshot) copyDirectory(ctx context.Context, source, destination, relative string, paths pathCheck, onCopied func(uint64)) error {
 	info, err := checkDirectory(source)
 	if err != nil {
 		return err
@@ -43,6 +43,10 @@ func (snapshot sourceSnapshot) copyDirectory(ctx context.Context, source, destin
 			return err
 		}
 		from := filepath.Join(source, entry.Name())
+		// Also guard entries created after the preflight scan.
+		if err := paths.check(from, entry.Name()); err != nil {
+			return err
+		}
 		if !isWin32Name(entry.Name()) {
 			return fmt.Errorf("unsupported path component: %q", from)
 		}
@@ -56,7 +60,7 @@ func (snapshot sourceSnapshot) copyDirectory(ctx context.Context, source, destin
 		case attributes(entryInfo)&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0:
 			return fmt.Errorf("reparse points are unsupported: %q", from)
 		case entryInfo.IsDir():
-			if err := snapshot.copyDirectory(ctx, from, to, child, onCopied); err != nil {
+			if err := snapshot.copyDirectory(ctx, from, to, child, paths, onCopied); err != nil {
 				return err
 			}
 		case entryInfo.Mode().IsRegular():

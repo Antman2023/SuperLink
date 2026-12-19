@@ -95,6 +95,7 @@ func TestRelocateDoesNotReplaceDestination(t *testing.T) {
 
 func TestRelocateRejectsNestedJunction(t *testing.T) {
 	source, tools := migrationDirs(t)
+	plan := makePlan(t, source, tools)
 	outside := t.TempDir()
 	putFile(t, filepath.Join(outside, "data.txt"), "outside data")
 	link := filepath.Join(source, "junction")
@@ -102,7 +103,9 @@ func TestRelocateRejectsNestedJunction(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Remove(link) })
-	plan := makePlan(t, source, tools)
+	if _, err := planMigration(source, tools); err == nil || !strings.Contains(err.Error(), "reparse points") {
+		t.Fatalf("preview returned %v", err)
+	}
 
 	if err := plan.relocate(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "reparse points") {
 		t.Fatalf("relocation returned %v", err)
@@ -180,7 +183,7 @@ func TestInstallJunctionRestoresSourceOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshot := make(sourceSnapshot)
-	if err := snapshot.copyDirectory(context.Background(), source, staged, ".", nil); err != nil {
+	if err := snapshot.copyDirectory(context.Background(), source, staged, ".", plan.paths(), nil); err != nil {
 		t.Fatal(err)
 	}
 

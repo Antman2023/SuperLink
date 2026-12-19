@@ -148,11 +148,15 @@ func (a *App) ChooseFolder(kind, current, language string) (string, error) {
 
 func (a *App) Preview(source, destinationRoot string) (GUIPlan, error) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if a.running || a.closing {
+		a.mu.Unlock()
 		return GUIPlan{}, errors.New("Cannot check paths right now")
 	}
+	// Don't block window close on a potentially long directory scan.
 	a.plan = nil
+	a.planID++
+	id := a.planID
+	a.mu.Unlock()
 	if !isDrivePath(source) || !isDrivePath(destinationRoot) {
 		return GUIPlan{}, errors.New("Choose a full local path with a drive letter, e.g. C:\\Data")
 	}
@@ -160,7 +164,11 @@ func (a *App) Preview(source, destinationRoot string) (GUIPlan, error) {
 	if err != nil {
 		return GUIPlan{}, err
 	}
-	a.planID++
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closing || id != a.planID {
+		return GUIPlan{}, errors.New("The preview expired. Check the paths again.")
+	}
 	a.plan = &plan
 	return GUIPlan{ID: a.planID, Source: plan.source, Destination: plan.destination}, nil
 }

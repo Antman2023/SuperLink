@@ -212,3 +212,5 @@ dd + dt { margin-top: 14px; }
 }
 #settings button { grid-column: 1 / -1; justify-self: end; }
 .primary, #cancel-migration { flex-shrink: 0; }
+
+.status[data-tone="error"] #status-detail { white-space: pre-wrap; user-select: text; max-height: 12em; overflow: auto; }
