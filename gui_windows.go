@@ -45,7 +45,7 @@ func desktopOptions(app *App) *options.App {
 		Height:           630,
 		MinWidth:         620,
 		MinHeight:        510,
-		BackgroundColour: options.NewRGB(234, 240, 247),
+		BackgroundColour: options.NewRGB(246, 248, 246),
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        app.startup,
 		OnBeforeClose:    app.beforeClose,

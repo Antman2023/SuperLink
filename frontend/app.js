@@ -1,4 +1,5 @@
 const form = document.querySelector("#setup");
+const actions = document.querySelector(".actions");
 const source = document.querySelector("#source");
 const destination = document.querySelector("#destination");
 const primary = document.querySelector("#primary");
@@ -28,6 +29,7 @@ let activeMigration = null;
 
 function render() {
   const locked = !ready || operation !== "";
+  actions.hidden = operation === "migrating";
   for (const field of [source, destination, ...pickers]) {
     field.disabled = locked;
   }
